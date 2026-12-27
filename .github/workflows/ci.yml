@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app
+
+jobs:
+  macos:
+    name: macOS (${{ matrix.configuration }})
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        configuration: [debug, release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test
+        run: swift test -c ${{ matrix.configuration }} -Xswiftc -enable-testing --enable-code-coverage
+      - name: Require 95% line coverage
+        if: matrix.configuration == 'debug'
+        run: |
+          coverage=$(jq '[.data[0].files[] | select(.filename | contains("/Sources/ToonCodec/")) | .summary.lines]
+            | 100 * (map(.covered) | add) / (map(.count) | add)' "$(swift test --show-codecov-path)")
+          echo "Line coverage: $coverage%"
+          jq -en --argjson coverage "$coverage" '$coverage >= 95'
+
+  linux:
+    name: Linux (${{ matrix.configuration }})
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-bookworm
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        configuration: [debug, release]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift test -c ${{ matrix.configuration }} -Xswiftc -enable-testing
+
+  apple-platforms:
+    name: Build for ${{ matrix.platform }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        platform: [iOS, tvOS, watchOS, visionOS]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild build -scheme ToonCodec -destination "generic/platform=${{ matrix.platform }}"
+
+  checks:
+    name: Format, fixtures, documentation, examples
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check formatting
+        run: >
+          swift format lint --strict --recursive Package.swift Sources Tests
+          Benchmarks/Package.swift Benchmarks/Sources Examples/Package.swift Examples/Sources
+      - name: Check fixtures
+        run: Scripts/verify-fixtures.sh
+      - name: Build documentation
+        run: >
+          xcodebuild docbuild -scheme ToonCodec -destination "generic/platform=macOS"
+          OTHER_DOCC_FLAGS="--warnings-as-errors"
+      - name: Run example
+        run: swift run --package-path Examples llm-prompt
+      - name: Compare with the reference implementation
+        run: |
+          npm install --prefix "$RUNNER_TEMP/reference" --ignore-scripts @toon-format/toon@4.4.0
+          swift build --package-path Benchmarks -c release
+          node Scripts/differential.mjs "$RUNNER_TEMP/reference" 20000 "$GITHUB_RUN_NUMBER"
