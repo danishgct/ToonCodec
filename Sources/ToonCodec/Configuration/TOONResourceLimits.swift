@@ -12,7 +12,8 @@ public struct TOONResourceLimits: Sendable, Hashable {
     /// ``maximumNestingDepth`` behave as this one.
     ///
     /// Optimized builds can process this depth on a thread with a 512 KiB stack, the smallest that Apple
-    /// platforms and Swift concurrency use. Debug builds need about 2 MiB of stack to do so.
+    /// platforms and Swift concurrency use, with little to spare. Debug builds, and builds instrumented for code
+    /// coverage, need about 2 MiB of stack to do so.
     public static let nestingDepthCeiling = 256
 
     /// The largest input, in UTF-8 bytes. The default is 64 MiB.

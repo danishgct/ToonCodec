@@ -153,7 +153,7 @@ Building requires Swift 6.4. "Tested" means that the full test suite passed ther
 | tvOS | 16 | Tested on the 27.3 simulator |
 | watchOS | 9 | Tested on the 27.3 simulator; 32-bit devices are only known to build |
 | visionOS | 1 | Tested on the 27.3 simulator |
-| Linux | – | **Not tested yet.** CI is configured to test it |
+| Linux | – | Tested in CI on Debian 12 (x86-64) |
 | Windows | – | **Not tested** |
 
 Older OS versions down to the minimum are enforced by the compiler, but have not been run. `Int128` and `UInt128`

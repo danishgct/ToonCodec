@@ -27,8 +27,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Coverage only in debug: its instrumentation enlarges stack frames, and the release tests check that the
+      # nesting ceiling fits the documented stack size of normal optimized builds.
       - name: Test
-        run: swift test -c ${{ matrix.configuration }} -Xswiftc -enable-testing --enable-code-coverage
+        run: >
+          swift test -c ${{ matrix.configuration }} -Xswiftc -enable-testing
+          ${{ matrix.configuration == 'debug' && '--enable-code-coverage' || '' }}
       - name: Require 95% line coverage
         if: matrix.configuration == 'debug'
         run: |
