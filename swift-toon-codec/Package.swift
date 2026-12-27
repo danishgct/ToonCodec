@@ -4,26 +4,26 @@
 import PackageDescription
 
 let package = Package(
-    name: "ToonCodec",
+    name: "swift-toon-codec",
     products: [
         // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
-            name: "ToonCodec",
-            targets: ["ToonCodec"]
+            name: "swift-toon-codec",
+            targets: ["swift_toon_codec"]
         ),
     ],
     targets: [
         // Targets are the basic building blocks of a package, defining a module or a test suite.
         // Targets can depend on other targets in this package and products from dependencies.
         .target(
-            name: "ToonCodec",
+            name: "swift_toon_codec",
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],
         ),
         .testTarget(
-            name: "ToonCodecTests",
-            dependencies: ["ToonCodec"],
+            name: "swift_toon_codecTests",
+            dependencies: ["swift_toon_codec"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],
