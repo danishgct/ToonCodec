@@ -37,7 +37,11 @@ struct TOONParser {
 
     /// Determines the root form (§5) and parses the document.
     private mutating func parseDocument() throws(TOONError) -> JSONValue {
-        guard let first = reader.current else { return .object(OrderedObject()) }
+        guard let first = reader.current else {
+            try meter.countValue(at: 0)
+            try meter.checkDepth(1, at: 0)
+            return .object(OrderedObject())
+        }
         guard first.depth == 0 else { throw overIndented(first) }
 
         let content = first.content
@@ -54,7 +58,7 @@ struct TOONParser {
         } else if bytes.matches("[]", in: content) {
             try consumeLine(first)
             try requireEnd()
-            return .array([])
+            return try emptyArray(depth: 1, at: content.lowerBound)
         } else if structure.colon == nil {
             try consumeLine(first)
             guard reader.current == nil else { throw missingColon(content) }

@@ -3,17 +3,17 @@ struct TOONTextFormatter {
     /// The document delimiter, which strings are quoted against in every position (§11.1).
     let delimiter: UInt8
 
-    func append(primitive value: JSONValue, to output: inout [UInt8], isRoot: Bool = false) {
+    func append(primitive value: JSONValue, to output: inout BoundedOutput, isRoot: Bool = false) {
         switch value {
         case .null: output.append(contentsOf: "null".utf8)
         case .bool(let value): output.append(contentsOf: (value ? "true" : "false").utf8)
-        case .number(let number): number.appendCanonical(to: &output)
+        case .number(let number): output.appendNumber(number)
         case .string(let string): append(string: string, to: &output, isRoot: isRoot)
         case .array, .object: assertionFailure("Containers are not primitives")
         }
     }
 
-    func append(string: String, to output: inout [UInt8], isRoot: Bool) {
+    func append(string: String, to output: inout BoundedOutput, isRoot: Bool) {
         var string = string
         string.withUTF8 { bytes in
             if needsQuotes(bytes, isRoot: isRoot) {
@@ -25,7 +25,7 @@ struct TOONTextFormatter {
     }
 
     /// Appends an object key, entry key or field name (§7.3).
-    func append(key: String, to output: inout [UInt8]) {
+    func append(key: String, to output: inout BoundedOutput) {
         var key = key
         key.withUTF8 { bytes in
             if Self.isUnquotedKey(bytes) {
@@ -89,9 +89,10 @@ struct TOONTextFormatter {
         return bytes.allSatisfy { $0.isASCIILetter || $0.isASCIIDigit || $0 == .underscore || $0 == .period }
     }
 
-    private static func appendQuoted(_ bytes: UnsafeBufferPointer<UInt8>, to output: inout [UInt8]) {
+    private static func appendQuoted(_ bytes: UnsafeBufferPointer<UInt8>, to output: inout BoundedOutput) {
         output.append(.quote)
         for byte in bytes {
+            if output.exceeded { return }
             switch byte {
             case .quote, .backslash: output.append(contentsOf: [.backslash, byte])
             case .lineFeed: output.append(contentsOf: [.backslash, UInt8(ascii: "n")])

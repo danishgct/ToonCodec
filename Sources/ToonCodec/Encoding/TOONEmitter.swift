@@ -6,21 +6,20 @@ struct TOONEmitter {
     private let formatter: TOONTextFormatter
     private let delimiter: TOONDelimiter
     private let indentSize: Int
-    private let limits: TOONResourceLimits
-    private var output: [UInt8] = []
+    private var output: BoundedOutput
 
     static func emit(_ value: JSONValue, options: TOONEncodingOptions) throws(TOONError) -> String {
         var emitter = TOONEmitter(options: options)
         try emitter.emitRoot(value)
         try emitter.checkOutputSize()
-        return String(decoding: emitter.output, as: UTF8.self)
+        return String(decoding: emitter.output.bytes, as: UTF8.self)
     }
 
     private init(options: TOONEncodingOptions) {
         formatter = TOONTextFormatter(delimiter: options.delimiter.byte)
         delimiter = options.delimiter
         indentSize = options.indentSize
-        limits = options.limits
+        output = BoundedOutput(maximumBytes: options.limits.maximumOutputBytes)
     }
 
     // MARK: Root and fields
@@ -48,6 +47,7 @@ struct TOONEmitter {
         for (key, value) in zip(object.keys, object.values) {
             try startLine(depth: depth)
             try emitField(key, value, depth: depth)
+            try checkOutputSize()
         }
     }
 
@@ -89,6 +89,7 @@ struct TOONEmitter {
             for (position, element) in elements.enumerated() {
                 output.append(position == 0 ? .space : delimiter.byte)
                 formatter.append(primitive: element, to: &output)
+                try checkOutputSize()
             }
         } else if allowsTable, let shape = TableShape(of: elements) {
             appendHeader(count: elements.count, shape: shape)
@@ -153,6 +154,7 @@ struct TOONEmitter {
     private mutating func appendCells(of value: JSONValue, shape: TableShape, isFirst: inout Bool) {
         guard case .object(let object) = value else { return }
         for (position, column) in shape.columns.enumerated() {
+            if output.exceeded { return }
             guard let member = object.member(column.key, likelyAt: position) else { continue }
             if let group = column.group {
                 appendCells(of: member, shape: group, isFirst: &isFirst)
@@ -168,7 +170,7 @@ struct TOONEmitter {
 
     private mutating func appendHeader(count: Int, isKeyed: Bool = false, shape: TableShape? = nil) {
         output.append(.openBracket)
-        JSONNumber.appendDigits(of: UInt64(count), to: &output)
+        output.appendDigits(of: UInt64(count))
         if isKeyed { output.append(.colon) }
         if delimiter != .comma { output.append(delimiter.byte) }
         output.append(.closeBracket)
@@ -179,6 +181,7 @@ struct TOONEmitter {
     private mutating func appendFieldList(_ shape: TableShape) {
         output.append(.openBrace)
         for (position, column) in shape.columns.enumerated() {
+            if output.exceeded { return }
             if position > 0 { output.append(delimiter.byte) }
             formatter.append(key: column.key, to: &output)
             if let group = column.group { appendFieldList(group) }
@@ -197,6 +200,6 @@ struct TOONEmitter {
     }
 
     private func checkOutputSize() throws(TOONError) {
-        if output.count > limits.maximumOutputBytes { throw .limit("output size", limits.maximumOutputBytes) }
+        try output.checkLimit()
     }
 }

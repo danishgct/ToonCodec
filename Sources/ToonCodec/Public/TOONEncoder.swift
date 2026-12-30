@@ -34,6 +34,8 @@ public struct TOONEncoder: Sendable {
     public func encode(_ value: some Encodable) throws -> String {
         try options.validate()
         let node = ValueNode()
+        let limitsState = EncodingLimitsState()
+        let maximumDepth = options.limits.effectiveNestingDepth
         let encoder = ValueEncoder(
             node: node,
             options: ValueEncodingOptions(
@@ -42,11 +44,13 @@ public struct TOONEncoder: Sendable {
                 float: nonConformingFloatEncodingStrategy,
                 key: keyEncodingStrategy,
                 userInfo: userInfo,
-                maximumDepth: options.limits.effectiveNestingDepth
+                maximumDepth: maximumDepth,
+                limitsState: limitsState
             ),
             codingPath: []
         )
         try encoder.encode(value)
-        return try TOONEmitter.emit(node.resolve(), options: options)
+        if limitsState.exceededDepth { throw TOONError.limit("nesting depth", maximumDepth) }
+        return try TOONEmitter.emit(node.resolve(maximumDepth: maximumDepth), options: options)
     }
 }
