@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
   pull_request:
 
 permissions:
@@ -21,6 +21,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         configuration: [debug, release]
     steps:
@@ -47,6 +48,7 @@ jobs:
     container: swift:6.4.4-bookworm
     timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         configuration: [debug, release]
     steps:
@@ -60,6 +62,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         platform: [iOS, tvOS, watchOS, visionOS]
     steps:
@@ -93,3 +96,16 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/reference" --ignore-scripts @toon-format/toon@4.4.0
           swift build --package-path Benchmarks -c release
           node Scripts/differential.mjs "$RUNNER_TEMP/reference" 20000 "$GITHUB_RUN_NUMBER"
+
+  use-cases:
+    name: Practical use cases (after matrix)
+    needs: [macos, linux, apple-platforms, checks]
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-bookworm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run structured-response and financial-data scenarios
+        run: swift test --filter ResourceLimitUseCaseTests

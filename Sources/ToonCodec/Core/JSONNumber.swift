@@ -236,6 +236,23 @@ extension JSONNumber {
 // MARK: - Canonical formatting
 
 extension JSONNumber {
+    /// The number of UTF-8 bytes in the canonical representation, without constructing it.
+    var canonicalByteCount: Int {
+        if self == .zero { return 1 }
+        let sign = isNegative ? 1 : 0
+        let digits = significantDigitCount
+        let point = digits + exponent
+        switch point {
+        case -5...0:
+            return sign + 2 - point + digits
+        case 1...21:
+            return sign + (exponent >= 0 ? point : digits + 1)
+        default:
+            let scientificExponent = point - 1
+            return sign + digits + (digits > 1 ? 1 : 0) + 2 + Self.digitCount(UInt64(scientificExponent.magnitude))
+        }
+    }
+
     /// Appends the canonical form from TOON §2, which is also valid JSON.
     ///
     /// Zero and magnitudes in `1e-6..<1e21` are plain decimals; others use exponent notation with a
@@ -279,7 +296,7 @@ extension JSONNumber {
         }
     }
 
-    private static func digitCount(_ value: UInt64) -> Int {
+    static func digitCount(_ value: UInt64) -> Int {
         var count = 1
         var remaining = value / 10
         while remaining > 0 {

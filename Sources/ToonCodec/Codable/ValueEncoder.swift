@@ -8,6 +8,12 @@ struct ValueEncodingOptions {
     let key: TOONEncoder.KeyEncodingStrategy
     let userInfo: [CodingUserInfoKey: any Sendable]
     let maximumDepth: Int
+    let limitsState: EncodingLimitsState
+}
+
+/// Shared by all containers so a non-throwing container request can report an exceeded depth.
+final class EncodingLimitsState {
+    var exceededDepth = false
 }
 
 /// A value under construction. Containers are handed out while incomplete, so they share a reference.
@@ -99,16 +105,28 @@ final class ValueNode {
     }
 
     /// Converts the finished tree. A node that nothing was encoded into becomes an empty object.
-    func resolve() throws -> JSONValue {
+    func resolve(depth: Int = 1, maximumDepth: Int) throws -> JSONValue {
         if let misuse {
             throw EncodingError.invalidValue(self, .init(codingPath: [], debugDescription: misuse))
         }
+        func checkDepth() throws {
+            guard depth <= maximumDepth else { throw TOONError.limit("nesting depth", maximumDepth) }
+        }
         switch storage {
-        case .unset: return .object(OrderedObject())
+        case .unset:
+            try checkDepth()
+            return .object(OrderedObject())
         case .value(let value): return value
-        case .array(let elements): return .array(try elements.map { try $0.resolve() })
+        case .array(let elements):
+            try checkDepth()
+            return .array(try elements.map { try $0.resolve(depth: depth + 1, maximumDepth: maximumDepth) })
         case .object(let keys, let values):
-            return .object(OrderedObject(keyList: keys, values: try values.map { try $0.resolve() }))
+            try checkDepth()
+            return .object(
+                OrderedObject(
+                    keyList: keys,
+                    values: try values.map { try $0.resolve(depth: depth + 1, maximumDepth: maximumDepth) }
+                ))
         }
     }
 }
@@ -124,13 +142,23 @@ struct ValueEncoder: Encoder {
     var userInfo: [CodingUserInfoKey: Any] { options.userInfo }
 
     func container<Key: CodingKey>(keyedBy type: Key.Type) -> KeyedEncodingContainer<Key> {
-        node.becomeObject()
+        if permitsContainer { node.becomeObject() }
         return KeyedEncodingContainer(KeyedValueEncodingContainer(encoder: self))
     }
 
     func unkeyedContainer() -> any UnkeyedEncodingContainer {
-        node.becomeArray()
+        if permitsContainer { node.becomeArray() }
         return UnkeyedValueEncodingContainer(encoder: self)
+    }
+
+    // A container has depth one greater than its coding path. The protocol cannot throw here, so
+    // retain the failure and leave the node unset instead of allocating a deeper container.
+    private var permitsContainer: Bool {
+        guard codingPath.count < options.maximumDepth else {
+            options.limitsState.exceededDepth = true
+            return false
+        }
+        return true
     }
 
     func singleValueContainer() -> any SingleValueEncodingContainer {

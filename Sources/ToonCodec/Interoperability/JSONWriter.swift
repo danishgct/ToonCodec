@@ -1,8 +1,7 @@
 /// Writes values as JSON text.
 struct JSONWriter {
     private let indentSize: Int?
-    private let maximumOutputBytes: Int
-    private var output: [UInt8] = []
+    private var output: BoundedOutput
 
     static func write(
         _ value: JSONValue,
@@ -16,19 +15,19 @@ struct JSONWriter {
             }
         var writer = JSONWriter(indentSize: indentSize, maximumOutputBytes: limits.maximumOutputBytes)
         try writer.append(value, level: 0)
-        return writer.output
+        return writer.output.bytes
     }
 
     private init(indentSize: Int?, maximumOutputBytes: Int) {
         self.indentSize = indentSize
-        self.maximumOutputBytes = maximumOutputBytes
+        output = BoundedOutput(maximumBytes: maximumOutputBytes)
     }
 
     private mutating func append(_ value: JSONValue, level: Int) throws(TOONError) {
         switch value {
         case .null: output.append(contentsOf: "null".utf8)
         case .bool(let value): output.append(contentsOf: (value ? "true" : "false").utf8)
-        case .number(let number): number.appendCanonical(to: &output)
+        case .number(let number): output.appendNumber(number)
         case .string(let string): appendQuoted(string)
         case .array(let elements):
             output.append(.openBracket)
@@ -52,7 +51,7 @@ struct JSONWriter {
             if !object.isEmpty { startLine(level: level) }
             output.append(.closeBrace)
         }
-        if output.count > maximumOutputBytes { throw .limit("output size", maximumOutputBytes) }
+        try output.checkLimit()
     }
 
     private mutating func startLine(level: Int) {
@@ -64,6 +63,7 @@ struct JSONWriter {
     private mutating func appendQuoted(_ string: String) {
         output.append(.quote)
         for byte in string.utf8 {
+            if output.exceeded { return }
             switch byte {
             case .quote, .backslash: output.append(contentsOf: [.backslash, byte])
             case .lineFeed: output.append(contentsOf: [.backslash, UInt8(ascii: "n")])

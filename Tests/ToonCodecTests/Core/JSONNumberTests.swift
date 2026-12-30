@@ -10,6 +10,7 @@ import Testing
         }
         var output: [UInt8] = []
         number.appendCanonical(to: &output)
+        #expect(number.canonicalByteCount == output.count)
         return String(decoding: output, as: UTF8.self)
     }
 
